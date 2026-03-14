@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小说标签馆 - 纯净本地阅读器</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- LocalForage -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
+    <!-- Mammoth.js for .docx -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <!-- PDF.js for .pdf -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
+    
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .theme-light { background-color: #ffffff; color: #334155; }
+        .theme-green { background-color: #dcedc8; color: #33691e; }
+        .theme-eye { background-color: #f0f2e3; color: #44403c; }
+        .theme-dark { background-color: #1c1c1e; color: #a1a1aa; }
+        input[type="file"] { display: none; }
+        [v-cloak] { display: none; }
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(100%); }
+            to { transform: translateX(0); }
+        }
+        .animate-slide-in-right {
+            animation: slideInRight 0.3s ease-out forwards;
+        }
+        @keyframes slideInLeft {
+            from { transform: translateX(-100%); }
+            to { transform: translateX(0); }
+        }
+        .animate-slide-in-left {
+            animation: slideInLeft 0.3s ease-out forwards;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: { 
+                extend: { 
+                    colors: { 
+                        brand: '#8FA998', 
+                        'brand-dark': '#6D8776',
+                        'brand-light': '#E8EFE9',
+                        secondary: '#f1f5f9' 
+                    } 
+                } 
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-700 h-screen w-screen overflow-hidden selection:bg-indigo-100 selection:text-indigo-700">
+
+<div id="app" v-cloak class="h-full flex flex-col relative">
+
+    <!-- 顶部导航栏 -->
+    <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shadow-sm z-10">
+        <div class="flex items-center gap-3">
+            <!-- 新 Logo 设计：书本图标 + 衬线体标题 -->
+            <div class="text-brand">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M11.25 4.533A2.25 2.25 0 009 2.25h-2.25a2.25 2.25 0 00-2.25 2.25v15A2.25 2.25 0 006.75 21.75H9a2.25 2.25 0 002.25-2.25V4.533zM12.75 4.533A2.25 2.25 0 0115 2.25h2.25a2.25 2.25 0 012.25 2.25v15a2.25 2.25 0 01-2.25 2.25H15a2.25 2.25 0 01-2.25-2.25V4.533z" />
+                </svg>
+            </div>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-700 font-serif">小说标签馆</h1>
+        </div>
+
+        <!-- 搜索栏 -->
+        <div class="flex-1 max-w-xl mx-6 hidden md:block">
+            <div class="relative group">
+                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 group-focus-within:text-brand transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                </span>
+                <input v-model="searchQuery" type="text" placeholder="搜索书名 / 标签 / 主角职业..." 
+                       class="w-full bg-slate-100 border border-transparent rounded-full py-2 pl-10 pr-10 text-sm text-slate-700 outline-none focus:bg-white focus:ring-2 focus:ring-brand/20 focus:border-brand/30 transition-all placeholder:text-slate-400">
+                <button v-if="searchQuery" @click="searchQuery = ''" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <button @click="triggerUpload" class="bg-brand hover:bg-brand-dark text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 shadow-md shadow-brand/30">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                </svg>
+                导入书籍
+            </button>
+            <input type="file" ref="fileInput" accept=".txt,.docx,.pdf" multiple @change="handleFileUpload">
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+        <!-- 左侧边栏 -->
+        <aside class="w-64 bg-white border-r border-slate-200 flex flex-col hidden md:flex">
+            <div class="p-4">
+                <div class="flex justify-between items-center mb-3">
+                     <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">书架分组</h3>
+                     <button @click="addGroup" class="text-xs text-brand hover:text-brand-dark">+ 新建</button>
+                </div>
+                <ul class="space-y-1">
+                    <li v-for="group in customGroups" :key="group.id" 
+                        class="group/item flex justify-between items-center px-3 py-2 rounded-md text-sm cursor-pointer transition relative"
+                        :class="{'bg-brand-light text-brand-dark': currentFilter.group === group.name, 'hover:bg-slate-50': currentFilter.group !== group.name}"
+                        @click="currentFilter.group = group.name">
+                        <span class="truncate">{{ group.name }}</span>
+                        <div class="flex items-center gap-2">
+                             <span class="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full" v-if="group.name === '全部'">{{ books.length }}</span>
+                             <span v-else class="text-xs text-slate-400">{{ getBookCount(group.name) }}</span>
+                             <div v-if="!['全部','待读','在看','已读'].includes(group.name)" class="hidden group-hover/item:flex gap-1 absolute right-2 bg-inherit pl-2">
+                                 <button @click.stop="renameGroup(group)" class="text-slate-400 hover:text-brand">✎</button>
+                                 <button @click.stop="deleteGroup(group)" class="text-slate-400 hover:text-red-500">×</button>
+                             </div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+            <div class="border-t border-slate-100 flex-1 overflow-y-auto bg-gradient-to-br from-[#eff4f1] to-[#e0e9e4] rounded-tr-3xl relative">
+                <div class="sticky top-0 z-10 p-4 pb-2 backdrop-blur-sm bg-gradient-to-br from-[#eff4f1] to-[#eff4f1]/80">
+                    <h3 class="text-xs font-semibold text-slate-500/80 uppercase tracking-wider pl-1 drop-shadow-sm">标签筛选</h3>
+                </div>
+                <div class="px-4 pb-4 flex flex-wrap gap-2">
+                    <span v-for="tag in sortedTags" :key="tag" @click="toggleTagFilter(tag)"
+                          :class="{'bg-brand text-white shadow-md shadow-brand/20 border-transparent': currentFilter.tags.includes(tag), 'bg-white/60 hover:bg-white text-slate-600 border-slate-200/50 hover:shadow-sm': !currentFilter.tags.includes(tag)}"
+                          class="px-2.5 py-1 rounded-full text-xs border cursor-pointer transition-all duration-300 select-none backdrop-blur-sm">
+                        {{ tag }}
+                    </span>
+                    <button @click="showTagManageModal = true" class="px-2 py-1 text-xs text-slate-500 hover:text-brand-dark transition-colors font-medium">+ 管理</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="flex-1 overflow-y-auto p-6 bg-slate-50">
+            <!-- 筛选状态 -->
+            <div class="mb-6 flex items-center justify-between" v-if="currentFilter.group !== '全部' || currentFilter.tags.length > 0">
+                <div class="flex items-center gap-2">
+                    <span class="text-sm text-slate-500">当前筛选:</span>
+                    <span v-if="currentFilter.group !== '全部'" class="text-sm font-bold text-slate-800">{{ currentFilter.group }}</span>
+                    <span v-for="tag in currentFilter.tags" :key="tag" class="text-xs bg-brand text-white px-2 py-1 rounded-full">#{{ tag }}</span>
+                    <button @click="clearFilters" class="text-xs text-red-400 hover:underline ml-2">清除筛选</button>
+                </div>
+            </div>
+
+            <div v-if="filteredBooks.length === 0" class="flex flex-col items-center justify-center h-64 text-slate-400">
+                <div class="text-6xl mb-4 opacity-30">🍃</div>
+                <p>这里很安静，点击右上角导入小说</p>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+                <div v-for="book in filteredBooks" :key="book.id" class="group relative bg-white rounded-r-lg rounded-l-md shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col border border-slate-100 overflow-hidden cursor-pointer" @click="openBook(book)">
+                    <!-- 拟态书封 -->
+                    <div class="h-36 relative overflow-hidden p-5 flex flex-col items-center justify-center text-center bg-gradient-to-br from-slate-50 to-slate-100">
+                        <!-- 书脊装饰 -->
+                        <div class="absolute left-0 top-0 bottom-0 w-1.5 bg-brand/40 shadow-inner"></div>
+                        <div class="absolute left-1.5 top-0 bottom-0 w-[1px] bg-white/50"></div>
+                        
+                        <!-- 书名 -->
+                        <h3 class="font-bold text-slate-700 text-base font-serif line-clamp-3 leading-snug px-2 z-10 drop-shadow-sm">{{ book.title }}</h3>
+                        
+                        <!-- 装饰底纹 -->
+                        <div class="absolute bottom-0 right-0 opacity-5 text-brand transform translate-y-1/4 translate-x-1/4">
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-24 w-24" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                        </div>
+
+                        <!-- 进度条作为底部装饰 -->
+                        <div class="absolute bottom-0 left-0 right-0 h-1 bg-slate-200/50">
+                             <div class="h-full bg-brand/60 transition-all duration-500" :style="{width: (book.progress || 0) + '%'}"></div>
+                        </div>
+
+                        <!-- 悬浮操作按钮 -->
+                        <div class="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-start justify-between p-2">
+                             <button @click.stop="deleteBook(book)" class="p-1.5 bg-white/90 rounded-full hover:bg-white text-red-400 shadow-sm transform -translate-x-2 group-hover:translate-x-0 transition-transform duration-300">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                            <button @click.stop="editBookInfo(book)" class="p-1.5 bg-white/90 rounded-full hover:bg-white text-brand shadow-sm transform translate-x-2 group-hover:translate-x-0 transition-transform duration-300">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <!-- 信息 -->
+                    <div class="p-3 flex flex-col flex-1 bg-white border-t border-slate-50">
+                        <div class="mt-auto space-y-2">
+                            <!-- 修改：支持多职业显示 -->
+                            <div v-if="book.profession && book.profession.length" class="flex flex-wrap gap-1">
+                                <span v-for="prof in (Array.isArray(book.profession) ? book.profession : [book.profession])" :key="prof" 
+                                      class="text-[10px] text-brand border border-brand/30 px-1 rounded truncate max-w-[80px]">
+                                    {{ prof }}
+                                </span>
+                            </div>
+                            <div class="flex flex-wrap gap-1 h-5 overflow-hidden">
+                                <span v-for="tag in book.tags" :key="tag" class="text-[10px] bg-brand-light text-brand-dark px-1.5 py-0.5 rounded">{{ tag }}</span>
+                            </div>
+                            <div class="flex justify-between items-end text-[10px] text-slate-400">
+                                <span>{{ Math.floor(book.progress || 0) }}% 已读</span>
+                                <span>{{ formatSize(book.size) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 阅读器 -->
+    <div v-if="readingBook" class="fixed inset-0 z-50 flex flex-col transition-colors duration-300" :class="themeClasses[readingSettings.theme]">
+        <div class="flex items-center justify-between px-4 py-3 border-b transition-colors duration-300" :class="borderColorClass">
+            <div class="flex items-center">
+                <button @click="closeBook" class="flex items-center gap-1 opacity-70 hover:opacity-100 transition-opacity">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                    </svg>
+                    <span class="text-sm font-medium">返回书架</span>
+                </button>
+                <button @click="showCatalog = true" class="flex items-center gap-1 opacity-70 hover:opacity-100 ml-6 transition-opacity" title="查看目录">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+                    </svg>
+                    <span class="text-sm font-medium">目录</span>
+                </button>
+            </div>
+            <h2 class="text-sm font-medium truncate max-w-xs md:max-w-md mx-2">{{ readingBook.title }}</h2>
+            <div class="flex items-center gap-3">
+                <button @click="showGoldenSentencesList = true" class="opacity-70 hover:opacity-100" title="金句摘录">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                    </svg>
+                </button>
+                <button @click="toggleSettings" class="opacity-70 hover:opacity-100">
+                    <span class="text-xs font-bold border border-current rounded px-1">Aa</span>
+                </button>
+            </div>
+        </div>
+
+        <div v-if="showReadingSettings" class="absolute top-14 right-4 w-72 bg-white rounded-xl shadow-xl p-4 text-slate-800 border border-slate-100 z-50">
+            <div class="space-y-4">
+                <div>
+                    <div class="text-xs text-slate-400 mb-2 font-bold">主题</div>
+                    <div class="flex gap-2">
+                        <button v-for="(cls, key) in themeClasses" :key="key" @click="setTheme(key)"
+                            class="w-8 h-8 rounded-full border-2 flex items-center justify-center transition"
+                            :class="[cls.split(' ')[0], readingSettings.theme === key ? 'border-brand shadow-md' : 'border-slate-200']">
+                            <span v-if="readingSettings.theme === key" class="text-xs font-bold">✓</span>
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400 mb-2 font-bold">翻页模式</div>
+                    <div class="flex bg-slate-100 rounded-lg p-1">
+                        <button @click="readingSettings.flipMode = 'scroll'" class="flex-1 text-xs py-1 rounded transition" :class="readingSettings.flipMode === 'scroll' ? 'bg-white shadow text-brand' : 'text-slate-500'">滚动</button>
+                        <button @click="readingSettings.flipMode = 'page'" class="flex-1 text-xs py-1 rounded transition" :class="readingSettings.flipMode === 'page' ? 'bg-white shadow text-brand' : 'text-slate-500'">点击</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <div class="text-xs text-slate-400 mb-2 font-bold">字号: {{ readingSettings.fontSize }}px</div>
+                        <input type="range" min="12" max="32" v-model.number="readingSettings.fontSize" class="w-full accent-brand">
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-400 mb-2 font-bold">行高: {{ readingSettings.lineHeight }}</div>
+                        <input type="range" min="1.4" max="2.4" step="0.1" v-model.number="readingSettings.lineHeight" class="w-full accent-brand">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <div class="text-xs text-slate-400 mb-2 font-bold">段间距: {{ readingSettings.paraSpacing }}px</div>
+                        <input type="range" min="0" max="40" step="5" v-model.number="readingSettings.paraSpacing" class="w-full accent-brand">
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-400 mb-2 font-bold">页宽: {{ readingSettings.width }}%</div>
+                        <input type="range" min="30" max="100" v-model.number="readingSettings.width" class="w-full accent-brand">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-1 relative overflow-hidden">
+            <!-- 翻页点击区域 -->
+            <div v-if="readingSettings.flipMode === 'page'" class="absolute inset-0 z-10 flex">
+                <div @click="scrollPage('up')" class="flex-1 cursor-pointer hover:bg-black/5 transition-colors" title="上一页"></div>
+                <div class="w-1/3"></div> <!-- 中间区域不响应翻页，防止误触 -->
+                <div @click="scrollPage('down')" class="flex-1 cursor-pointer hover:bg-black/5 transition-colors" title="下一页"></div>
+            </div>
+
+            <div ref="contentArea" class="h-full overflow-y-auto px-4 py-8 md:px-0 scroll-smooth" @scroll="onScroll" @click="showReadingSettings = false" @mouseup="handleSelection">
+                <div class="mx-auto min-h-screen whitespace-pre-wrap pb-32 transition-all duration-300"
+                    :style="{ 
+                        fontSize: readingSettings.fontSize + 'px', 
+                        maxWidth: readingSettings.width + '%',
+                        lineHeight: readingSettings.lineHeight,
+                    }">
+                    <p v-for="(para, idx) in paragraphs" :key="idx" 
+                       :style="{ marginBottom: readingSettings.paraSpacing + 'px' }" 
+                       class="text-justify">
+                        {{ para }}
+                    </p>
+                </div>
+                <div v-if="isLoading" class="flex justify-center py-20">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 选中文字悬浮菜单 -->
+        <div v-if="selectionMenu.show" :style="{ left: selectionMenu.x + 'px', top: selectionMenu.y + 'px' }" class="fixed transform -translate-x-1/2 z-[60]">
+            <button @click.stop="saveGoldenSentence" class="bg-brand text-white px-3 py-1.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-1 hover:bg-brand-dark transition animate-bounce">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                </svg>
+                收藏金句
+            </button>
+        </div>
+
+        <!-- 目录侧边栏 -->
+        <div v-if="showCatalog" class="fixed inset-0 z-[70] bg-black/20 flex" @click.self="showCatalog = false">
+            <div class="w-80 h-full bg-white shadow-2xl flex flex-col transition-transform animate-slide-in-left overflow-hidden">
+                <div class="p-4 border-b flex justify-between items-center bg-brand/5 shrink-0">
+                    <h3 class="font-bold text-slate-700 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+                        </svg>
+                        章节目录 <span class="text-xs text-slate-400 font-normal ml-1">({{ chapters.length }})</span>
+                    </h3>
+                    <button @click="showCatalog = false" class="text-slate-400 hover:text-slate-600">&times;</button>
+                </div>
+                <div class="flex-1 overflow-y-auto">
+                    <div v-if="chapters.length === 0" class="flex flex-col items-center justify-center h-40 text-slate-400 text-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        未自动检测到章节
+                    </div>
+                    <ul class="divide-y divide-slate-50">
+                        <li v-for="(chapter, idx) in chapters" :key="idx" 
+                            @click="scrollToChapter(chapter.index)"
+                            class="px-4 py-3 hover:bg-slate-50 cursor-pointer text-sm text-slate-700 hover:text-brand transition-colors flex items-center gap-2 group">
+                             <span class="w-1.5 h-1.5 rounded-full bg-slate-200 group-hover:bg-brand transition-colors"></span>
+                             <span class="truncate">{{ chapter.title }}</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 金句列表侧边栏 -->
+        <div v-if="showGoldenSentencesList" class="absolute inset-0 z-[70] bg-black/20 flex justify-end" @click.self="showGoldenSentencesList = false">
+            <div class="w-80 h-full bg-white shadow-2xl flex flex-col transition-transform animate-slide-in-right">
+                <div class="p-4 border-b flex justify-between items-center bg-brand/5">
+                    <h3 class="font-bold text-slate-700 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-brand" viewBox="0 0 20 20" fill="currentColor">
+                             <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                        </svg>
+                        金句摘录
+                    </h3>
+                    <button @click="showGoldenSentencesList = false" class="text-slate-400 hover:text-slate-600">&times;</button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-4 space-y-4">
+                    <div v-if="!readingBook.goldenSentences || readingBook.goldenSentences.length === 0" class="text-center text-slate-400 py-10 text-sm">
+                        还没有收藏金句哦<br>阅读时选中文字即可收藏
+                    </div>
+                    <div v-for="sentence in readingBook.goldenSentences" :key="sentence.id" class="group bg-slate-50 p-3 rounded-lg border border-slate-100 hover:border-brand/30 transition relative">
+                        <p class="text-sm text-slate-700 leading-relaxed mb-2">“{{ sentence.text }}”</p>
+                        <div class="flex justify-between items-center text-[10px] text-slate-400">
+                            <span>{{ formatTimestamp(sentence.time) }} · {{ Math.round(sentence.progress || 0) }}%</span>
+                            <button @click.stop="deleteGoldenSentence(sentence)" class="text-red-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition">删除</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="absolute bottom-0 inset-x-0 py-2 px-4 text-xs opacity-50 flex justify-between bg-inherit pointer-events-none border-t z-20" :class="borderColorClass">
+             <span>{{ readingBook.title }} - {{ getReadingProgress() }}%</span>
+             <span>{{ formatTime() }}</span>
+        </div>
+    </div>
+
+    <!-- 编辑模态框 -->
+    <div v-if="editingBook" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 class="font-bold text-slate-800">编辑书籍信息</h3>
+                <button @click="editingBook = null" class="text-slate-400 hover:text-slate-600">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">书名</label>
+                    <input v-model="editingBook.title" class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-brand outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">分组</label>
+                    <select v-model="editingBook.group" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+                        <option v-for="g in customGroups.filter(x=>x.name!=='全部')" :key="g.id" :value="g.name">{{ g.name }}</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">主角职业 (多选)</label>
+                    <div class="flex flex-wrap gap-2 mb-2 p-2 bg-slate-50 rounded-lg min-h-[36px]" v-if="editingBook.profession && editingBook.profession.length">
+                        <span v-for="prof in (Array.isArray(editingBook.profession) ? editingBook.profession : [editingBook.profession])" 
+                              :key="prof" 
+                              class="text-[10px] px-2 py-1 rounded bg-brand text-white border border-brand flex items-center gap-1">
+                            {{ prof }}
+                            <button @click="toggleEditProfession(prof)" class="hover:text-red-200">&times;</button>
+                        </span>
+                    </div>
+                    <div class="flex gap-2 flex-wrap">
+                        <span v-for="prof in professions" :key="prof" @click="toggleEditProfession(prof)" 
+                              class="cursor-pointer text-[10px] px-2 py-1 rounded border transition select-none" 
+                              :class="(Array.isArray(editingBook.profession) ? editingBook.profession.includes(prof) : editingBook.profession === prof) 
+                                      ? 'bg-brand/10 text-brand border-brand' 
+                                      : 'bg-white text-slate-600 border-slate-200 hover:border-brand/50'">
+                            {{ prof }}
+                        </span>
+                    </div>
+                    <!-- 允许手动输入新职业 -->
+                    <div class="mt-2 flex gap-2">
+                         <input v-model="newProfessionInput" placeholder="输入其他职业" 
+                                class="flex-1 border rounded-lg px-3 py-1.5 text-xs focus:ring-1 focus:ring-brand outline-none"
+                                @keyup.enter="addNewProfession">
+                         <button @click="addNewProfession" class="bg-brand-light text-brand-dark px-3 py-1.5 rounded-lg text-xs">添加</button>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">人设 / 备注 (可选)</label>
+                    <textarea v-model="editingBook.characterDesign" placeholder="记录主角人设、萌点或雷点..." class="w-full border rounded-lg px-3 py-2 text-sm h-20 resize-none focus:ring-2 focus:ring-brand outline-none"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">标签</label>
+                    <div class="flex flex-wrap gap-2 mb-2 max-h-32 overflow-y-auto">
+                        <span v-for="tag in presetTags" :key="tag" @click="toggleEditTag(tag)" class="cursor-pointer text-xs px-2 py-1 rounded-full border transition select-none" :class="editingBook.tags.includes(tag) ? 'bg-brand-light text-brand-dark border-brand/30' : 'bg-slate-50 text-slate-500 border-slate-100'">{{ tag }}</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <input v-model="newTagInput" placeholder="新增标签" class="flex-1 border rounded-lg px-3 py-2 text-sm">
+                        <button @click="addNewTag" class="bg-brand-light text-brand-dark px-3 py-2 rounded-lg text-sm">添加</button>
+                    </div>
+                </div>
+                
+
+            </div>
+            <div class="px-6 py-4 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
+                <button @click="editingBook = null" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded-lg">取消</button>
+                <button @click="saveBookEdit" class="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:bg-brand-dark shadow-md shadow-brand/30">保存更改</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 标签管理模态框 -->
+    <div v-if="showTagManageModal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 class="font-bold text-slate-800">标签管理</h3>
+                <button @click="showTagManageModal = false" class="text-slate-400 hover:text-slate-600">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto">
+                <div class="flex gap-2 mb-4">
+                    <input v-model="newTagInput" placeholder="输入新标签" class="flex-1 border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-brand outline-none" @keyup.enter="addNewTag">
+                    <button @click="addNewTag" class="bg-brand text-white px-4 py-2 rounded-lg text-sm shadow-md hover:bg-brand-dark transition">添加</button>
+                </div>
+                
+                <div class="flex flex-wrap gap-2">
+                    <div v-for="tag in presetTags" :key="tag" class="group flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-full px-3 py-1 text-sm text-slate-600">
+                        <span>{{ tag }}</span>
+                        <button @click="deletePresetTag(tag)" class="text-slate-300 hover:text-red-400 -mr-1 px-1 opacity-50 group-hover:opacity-100 transition">&times;</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const { createApp, ref, computed, onMounted, watch } = Vue;
+
+    createApp({
+        setup() {
+            const books = ref([]);
+            const readingBook = ref(null);
+            const currentContent = ref('');
+            const paragraphs = ref([]);
+            const isLoading = ref(false);
+            const customGroups = ref([
+                { id: 1, name: '全部' },
+                { id: 2, name: '已读' },
+                { id: 3, name: '在看' },
+                { id: 4, name: '待读' },
+                { id: 5, name: '甜文专区' },
+                { id: 6, name: '虐文专区' }
+            ]);
+            const presetTags = ref(["现代","古代","民国","穿越","重生","校园","都市", "言情","甜宠","虐文","酸涩文","破镜重圆","先婚后爱",
+            "久别重逢","暗恋成真", "火葬场", "霸总","高干","豪门","娱乐圈","电竞","职场", "悬疑","推理","刑侦","灵异","仙侠","武侠","科幻","快穿",
+            "穿书","宫斗","宅斗","权谋","逆袭","爽文","治愈","救赎", "现实向","文艺","拉扯感","氛围感"]);
+            const searchQuery = ref(''); // 新增：搜索关键词
+            const professions = ref(["医生", "律师", "总裁", "明星", "特警", "教授", "工程师", "设计师", "作家", "科研人员", "卧底", "刺客"]);
+            const sortedTags = computed(() => {
+                const counts = {};
+                books.value.forEach(book => {
+                    if (book.tags) {
+                        book.tags.forEach(tag => {
+                            counts[tag] = (counts[tag] || 0) + 1;
+                        });
+                    }
+                });
+                
+                // 创建一个副本进行排序，避免修改原始数组
+                return [...presetTags.value].sort((a, b) => {
+                    const countA = counts[a] || 0;
+                    const countB = counts[b] || 0;
+                    // 频率高的排前面
+                    if (countB !== countA) return countB - countA;
+                    // 频率相同保持原序 (indexOf 获取原索引)
+                    return presetTags.value.indexOf(a) - presetTags.value.indexOf(b);
+                });
+            });
+
+            const currentFilter = ref({ group: '全部', tags: [] });
+            const readingSettings = ref({ 
+                theme: 'light', 
+                fontSize: 18, 
+                width: 60, 
+                lineHeight: 1.8, 
+                paraSpacing: 20, 
+                flipMode: 'scroll',
+                scrollPositions: {} 
+            });
+            const showReadingSettings = ref(false);
+            const showCatalog = ref(false); // 新增：显示目录
+            const chapters = ref([]); // 新增：章节列表
+            const showGoldenSentencesList = ref(false); // 新增：显示金句列表
+            const selectionMenu = ref({ show: false, x: 0, y: 0, text: '' }); // 新增：选中菜单
+            const showTagManageModal = ref(false);
+            const fileInput = ref(null);
+            const contentArea = ref(null);
+            const editingBook = ref(null);
+            const newTagInput = ref('');
+            const newProfessionInput = ref(''); // 新增：职业输入
+            const currentTime = ref('');
+            const themeClasses = { 
+                light: 'theme-light', 
+                green: 'theme-green',
+                eye: 'theme-eye', 
+                dark: 'theme-dark' 
+            };
+
+            onMounted(async () => {
+                localforage.config({ name: 'YunMoReader' });
+                const savedBooks = localStorage.getItem('ym_books');
+                if (savedBooks) books.value = JSON.parse(savedBooks);
+                
+                const savedGroups = localStorage.getItem('ym_groups');
+                if (savedGroups) customGroups.value = JSON.parse(savedGroups);
+
+                const savedSettings = localStorage.getItem('ym_settings');
+                if (savedSettings) readingSettings.value = JSON.parse(savedSettings);
+                
+                setInterval(() => {
+                    const now = new Date();
+                    currentTime.value = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+                }, 1000);
+            });
+
+            watch(books, (newVal) => { localStorage.setItem('ym_books', JSON.stringify(newVal)); }, { deep: true });
+            watch(customGroups, (newVal) => { localStorage.setItem('ym_groups', JSON.stringify(newVal)); }, { deep: true });
+            watch(readingSettings, (newVal) => { localStorage.setItem('ym_settings', JSON.stringify(newVal)); }, { deep: true });
+
+            const filteredBooks = computed(() => {
+                return books.value.filter(book => {
+                    // 1. 分组筛选
+                    if (currentFilter.value.group !== '全部' && book.group !== currentFilter.value.group) return false;
+                    
+                    // 2. 标签筛选
+                    if (currentFilter.value.tags.length > 0) {
+                        const hasAllTags = currentFilter.value.tags.every(t => (book.tags || []).includes(t));
+                        if (!hasAllTags) return false;
+                    }
+                    
+                    // 3. 搜索筛选 (标题、标签、职业)
+                    if (searchQuery.value) {
+                        const query = searchQuery.value.toLowerCase().trim();
+                        const titleMatch = (book.title || '').toLowerCase().includes(query);
+                        
+                        // 兼容旧数据（字符串）和新数据（数组）
+                        let professionMatch = false;
+                        if (Array.isArray(book.profession)) {
+                            professionMatch = book.profession.some(p => p.toLowerCase().includes(query));
+                        } else if (typeof book.profession === 'string') {
+                             professionMatch = book.profession.toLowerCase().includes(query);
+                        }
+                        
+                        const tagMatch = (book.tags || []).some(tag => tag.toLowerCase().includes(query));
+                        
+                        if (!titleMatch && !professionMatch && !tagMatch) return false;
+                    }
+                    
+                    return true;
+                });
+            });
+
+            const borderColorClass = computed(() => readingSettings.value.theme === 'dark' ? 'border-zinc-700' : 'border-slate-200');
+
+            const triggerUpload = () => fileInput.value.click();
+
+            // --- 核心修改：智能编码检测及多格式支持 ---
+            const readFileContent = (file) => {
+                return new Promise((resolve, reject) => {
+                    const extension = file.name.split('.').pop().toLowerCase();
+
+                    if (extension === 'docx') {
+                        // 使用 mammoth 解析 docx
+                        const reader = new FileReader();
+                        reader.onload = function(e) {
+                            const arrayBuffer = e.target.result;
+                            mammoth.extractRawText({ arrayBuffer: arrayBuffer })
+                                .then(result => resolve(result.value))
+                                .catch(reject);
+                        };
+                        reader.onerror = reject;
+                        reader.readAsArrayBuffer(file);
+                    } else if (extension === 'pdf') {
+                        // 使用 pdf.js 解析 pdf
+                        const reader = new FileReader();
+                        reader.onload = async function(e) {
+                            const typedarray = new Uint8Array(e.target.result);
+                            try {
+                                const loadingTask = pdfjsLib.getDocument(typedarray);
+                                const pdf = await loadingTask.promise;
+                                let fullText = '';
+                                for (let i = 1; i <= pdf.numPages; i++) {
+                                    const page = await pdf.getPage(i);
+                                    const textContent = await page.getTextContent();
+                                    const pageText = textContent.items.map(item => item.str).join(' ');
+                                    fullText += pageText + '\n\n';
+                                }
+                                resolve(fullText);
+                            } catch (error) {
+                                reject(error);
+                            }
+                        };
+                        reader.onerror = reject;
+                        reader.readAsArrayBuffer(file);
+                    } else {
+                        // 默认为 txt 处理
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            const text = e.target.result;
+                            // 简单的乱码检测: 如果包含乱码字符，尝试GBK
+                            // 注意：这里的判断逻辑比较简单，可以根据需要增强
+                            if (text.includes('')) {
+                                console.log(`[${file.name}] 检测到 UTF-8 乱码，自动尝试切换为 GBK...`);
+                                const gbkReader = new FileReader();
+                                gbkReader.onload = (ev) => resolve(ev.target.result);
+                                gbkReader.onerror = reject;
+                                gbkReader.readAsText(file, 'gbk');
+                            } else {
+                                resolve(text);
+                            }
+                        };
+                        reader.onerror = reject;
+                        reader.readAsText(file, 'utf-8');
+                    }
+                });
+            };
+
+            const handleFileUpload = async (event) => {
+                const files = event.target.files;
+                if (!files.length) return;
+                isLoading.value = true;
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    const bookId = Date.now() + Math.random().toString(36).substr(2, 9);
+                    try {
+                        const text = await readFileContent(file);
+                        if (!text || text.trim().length === 0) {
+                            throw new Error("文件内容为空或无法解析");
+                        }
+                        await localforage.setItem(`content_${bookId}`, text);
+                        books.value.unshift({
+                            id: bookId,
+                            title: file.name.replace(/\.(txt|docx|pdf)$/i, ''), // 去除后缀
+                            tags: [],
+                            group: '待读',
+                            profession: [], 
+                            size: file.size,
+                            progress: 0,
+                            characterDesign: '',
+                            goldenSentences: []
+                        });
+                    } catch (e) {
+                        alert(`导入 ${file.name} 失败: ${e.message}`);
+                        console.error(e);
+                    }
+                }
+                isLoading.value = false;
+                event.target.value = '';
+            };
+            // ---------------------------
+            // 目录生成逻辑
+            const generateChapters = (paras) => {
+                const caps = [];
+                // 优化正则：
+                // 1. 支持中文数字 (一二三) 和阿拉伯数字 (123)
+                // 2. 支持 "第X章"、"第X节"、"第X回" 等
+                // 3. 限制标题长度，避免误判长段落
+                const reg = /^\s*第\s*[0-9零一二三四五六七八九十百千万]+\s*[章回节卷集幕]/;
+                
+                paras.forEach((para, index) => {
+                    const text = para.trim();
+                    if (text.length < 50 && reg.test(text)) {
+                        caps.push({ title: text, index: index });
+                    }
+                });
+                return caps;
+            };
+
+            const scrollToChapter = (index) => {
+                showCatalog.value = false;
+                // 确保 DOM 更新后查找元素
+                Vue.nextTick(() => {
+                    if (contentArea.value) {
+                         // contentArea 是滚动容器
+                         // 它的第一个子元素是 .min-h-screen 那个 div
+                         // 那个 div 的子元素就是 p 标签数组
+                         const pContainer = contentArea.value.children[0];
+                         if (pContainer && pContainer.children[index]) {
+                             pContainer.children[index].scrollIntoView({ behavior: 'smooth', block: 'start' });
+                             saveCurrentProgress();
+                         }
+                    }
+                });
+            };
+
+            const openBook = async (book) => {
+                isLoading.value = true;
+                try {
+                    const content = await localforage.getItem(`content_${book.id}`);
+                    if (!content) throw new Error("找不到书籍内容");
+                    currentContent.value = content;
+                    // 分段处理，提升大文件渲染性能
+                    paragraphs.value = content.split('\n').filter(p => p.trim() !== '');
+                    
+                    // 生成目录
+                    chapters.value = generateChapters(paragraphs.value);
+
+                    readingBook.value = book;
+                    Vue.nextTick(() => {
+                        if (contentArea.value) {
+                            const savedPos = readingSettings.value.scrollPositions[book.id] || 0;
+                            // 延时一点确保渲染完成
+                            setTimeout(() => { 
+                                contentArea.value.scrollTop = (savedPos / 100) * contentArea.value.scrollHeight; 
+                            }, 100);
+                        }
+                    });
+                } catch (e) {
+                    alert("打开失败，内容可能已丢失");
+                } finally { isLoading.value = false; }
+            };
+
+            const closeBook = () => { 
+                saveCurrentProgress(); 
+                readingBook.value = null; 
+                currentContent.value = ''; 
+                paragraphs.value = [];
+                chapters.value = [];
+            };
+            
+            const onScroll = () => {
+                // 简单的节流，防止频繁写入
+                if(Math.random() > 0.8) saveCurrentProgress();
+            };
+
+            const scrollPage = (direction) => {
+                if (!contentArea.value) return;
+                const h = contentArea.value.clientHeight * 0.9; // 翻页幅度 90%
+                contentArea.value.scrollBy({
+                    top: direction === 'down' ? h : -h,
+                    behavior: 'smooth'
+                });
+                saveCurrentProgress();
+            };
+
+            const getReadingProgress = () => {
+                if (!contentArea.value) return 0;
+                const { scrollTop, scrollHeight, clientHeight } = contentArea.value;
+                if (scrollHeight <= clientHeight) return 100;
+                return Math.round((scrollTop / (scrollHeight - clientHeight)) * 100);
+            };
+
+            const saveCurrentProgress = () => {
+                if (!readingBook.value || !contentArea.value) return;
+                const { scrollTop, scrollHeight, clientHeight } = contentArea.value;
+                const percentage = (scrollTop / (scrollHeight - clientHeight)) * 100;
+                const bookIndex = books.value.findIndex(b => b.id === readingBook.value.id);
+                if (bookIndex !== -1) books.value[bookIndex].progress = percentage;
+                readingSettings.value.scrollPositions[readingBook.value.id] = percentage;
+            };
+
+            const editBookInfo = (book) => { 
+                const clone = JSON.parse(JSON.stringify(book));
+                // 兼容旧数据：如果是字符串转为数组
+                if (clone.profession && typeof clone.profession === 'string') {
+                    clone.profession = [clone.profession];
+                } else if (!clone.profession) {
+                    clone.profession = [];
+                }
+                editingBook.value = clone;
+            };
+            const saveBookEdit = () => {
+                const idx = books.value.findIndex(b => b.id === editingBook.value.id);
+                if (idx !== -1) {
+                    books.value[idx].title = editingBook.value.title;
+                    books.value[idx].group = editingBook.value.group;
+                    books.value[idx].profession = editingBook.value.profession; // 现在是数组
+                    books.value[idx].tags = editingBook.value.tags;
+                    books.value[idx].characterDesign = editingBook.value.characterDesign;
+                }
+                editingBook.value = null;
+            };
+
+            const toggleEditProfession = (prof) => {
+                if (!editingBook.value) return;
+                // 确保是数组
+                if (!Array.isArray(editingBook.value.profession)) editingBook.value.profession = [];
+                
+                const index = editingBook.value.profession.indexOf(prof);
+                if (index > -1) editingBook.value.profession.splice(index, 1);
+                else editingBook.value.profession.push(prof);
+            };
+
+            const addNewProfession = () => {
+                const val = newProfessionInput.value.trim();
+                if (val) {
+                   if (!professions.value.includes(val)) professions.value.push(val);
+                   toggleEditProfession(val);
+                   newProfessionInput.value = '';
+                }
+            };
+            
+            const deleteBook = async (book) => {
+                if(!confirm(`确定要删除《${book.title}》吗？`)) return;
+                await localforage.removeItem(`content_${book.id}`);
+                books.value = books.value.filter(b => b.id !== book.id);
+            };
+
+            const toggleEditTag = (tag) => {
+                if (!editingBook.value) return;
+                const index = editingBook.value.tags.indexOf(tag);
+                if (index > -1) editingBook.value.tags.splice(index, 1);
+                else editingBook.value.tags.push(tag);
+            };
+            
+            const addNewTag = () => {
+                const val = newTagInput.value.trim();
+                if(val && !presetTags.value.includes(val)) presetTags.value.push(val);
+                if(val && editingBook.value && !editingBook.value.tags.includes(val)) editingBook.value.tags.push(val);
+                newTagInput.value = '';
+            };
+
+            const deletePresetTag = (tag) => {
+                if(confirm(`确定删除标签"${tag}"吗？这将不会影响已打标的书籍。`)) {
+                    presetTags.value = presetTags.value.filter(t => t !== tag);
+                }
+            };
+
+            const toggleTagFilter = (tag) => {
+                const idx = currentFilter.value.tags.indexOf(tag);
+                if (idx > -1) currentFilter.value.tags.splice(idx, 1);
+                else currentFilter.value.tags.push(tag);
+            };
+            
+            const clearFilters = () => { currentFilter.value.group = '全部'; currentFilter.value.tags = []; };
+            const formatSize = (bytes) => {
+                if(bytes === 0) return '0 B';
+                const k = 1024; const sizes = ['B', 'KB', 'MB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+            };
+            
+            const formatTime = () => currentTime.value;
+            const toggleSettings = () => showReadingSettings.value = !showReadingSettings.value;
+            const setTheme = (t) => readingSettings.value.theme = t;
+
+            // 分组管理逻辑
+            const addGroup = () => {
+                const name = prompt("请输入新分组名称：");
+                if (name && !customGroups.value.find(g => g.name === name)) {
+                    customGroups.value.push({ id: Date.now(), name });
+                }
+            };
+
+            const renameGroup = (group) => {
+                const name = prompt("重命名分组：", group.name);
+                if (name && name !== group.name) {
+                    // 更新所有属于该组的书
+                    books.value.forEach(b => {
+                        if (b.group === group.name) b.group = name;
+                    });
+                    group.name = name;
+                }
+            };
+
+            const deleteGroup = (group) => {
+                if (confirm(`确定删除分组"${group.name}"吗？组内书籍将移至"全部"`)) {
+                    books.value.forEach(b => {
+                        if (b.group === group.name) b.group = '全部';
+                    });
+                    customGroups.value = customGroups.value.filter(g => g.id !== group.id);
+                    if (currentFilter.value.group === group.name) currentFilter.value.group = '全部';
+                }
+            };
+
+            const getBookCount = (groupName) => {
+                if (groupName === '全部') return books.value.length;
+                return books.value.filter(b => b.group === groupName).length;
+            };
+
+            // --- 新增：金句/高亮功能 ---
+            const handleSelection = () => {
+                const selection = window.getSelection();
+                const text = selection.toString().trim();
+                if (text.length > 0) {
+                    const range = selection.getRangeAt(0);
+                    const rect = range.getBoundingClientRect();
+                    // 计算相对于视口的位置，显示在选区上方
+                    selectionMenu.value = { 
+                        show: true, 
+                        x: rect.left + (rect.width / 2), 
+                        y: rect.top - 10, // 稍微向上偏移
+                        text: text 
+                    };
+                } else {
+                    // 点击空白处取消菜单，但加一个延时防止和点击菜单冲突
+                    setTimeout(() => {
+                        if (selectionMenu.value.show) selectionMenu.value.show = false;
+                    }, 200);
+                }
+            };
+
+            const saveGoldenSentence = () => {
+                if (!readingBook.value || !selectionMenu.value.text) return;
+                const bookIdx = books.value.findIndex(b => b.id === readingBook.value.id);
+                if (bookIdx > -1) {
+                    if (!books.value[bookIdx].goldenSentences) books.value[bookIdx].goldenSentences = [];
+                    // 检查是否重复
+                    const exists = books.value[bookIdx].goldenSentences.some(s => s.text === selectionMenu.value.text);
+                    if (!exists) {
+                        books.value[bookIdx].goldenSentences.unshift({
+                            id: Date.now(),
+                            text: selectionMenu.value.text,
+                            time: Date.now(),
+                            progress: getReadingProgress()
+                        });
+                        // alert("已收藏金句"); // 体验优化：去掉弹窗，直接反馈
+                    }
+                }
+                selectionMenu.value.show = false;
+                window.getSelection().removeAllRanges();
+            };
+
+            const deleteGoldenSentence = (sentence) => {
+                const bookIdx = books.value.findIndex(b => b.id === readingBook.value.id);
+                if (bookIdx > -1 && books.value[bookIdx].goldenSentences) {
+                    books.value[bookIdx].goldenSentences = books.value[bookIdx].goldenSentences.filter(s => s.id !== sentence.id);
+                }
+            };
+
+            // 格式化时间戳
+            const formatTimestamp = (ts) => {
+                return new Date(ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+            };
+            // ---------------------------
+
+            return {
+                books, readingBook, currentContent, paragraphs, isLoading, customGroups, presetTags, professions, currentFilter, searchQuery,
+                readingSettings, showReadingSettings, showGoldenSentencesList, showCatalog, chapters, // 新增导出
+                selectionMenu, showTagManageModal, fileInput, contentArea, editingBook, newTagInput, newProfessionInput,
+                filteredBooks, themeClasses, borderColorClass, triggerUpload, handleFileUpload, openBook,
+                closeBook, onScroll, scrollPage, scrollToChapter, // 新增导出
+                getReadingProgress, editBookInfo, saveBookEdit, deleteBook,
+                toggleEditTag, addNewTag, deletePresetTag, toggleTagFilter, clearFilters, formatSize, formatTime,
+                toggleSettings, setTheme, addGroup, renameGroup, deleteGroup, getBookCount,
+                handleSelection, saveGoldenSentence, deleteGoldenSentence, formatTimestamp, sortedTags, 
+                toggleEditProfession, addNewProfession // 新增导出
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
